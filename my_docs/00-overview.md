@@ -103,51 +103,61 @@ graph TD
 | `csrc/` | C++ | — | dynamic embedding C++ 实现 |
 | 根级 `*.py` | 5 | 383 | `__init__.py`、`types.py`、`streamable.py`、`tensor_types.py`、`conftest.py` |
 
-【源码确认】`distributed/` 占全库 Python 代码约 72%，是理解整个项目的重点；其内部再细分（行数为文件大小折算的近似量级，仅作导航）：
+【源码确认】`distributed/` 占全库 Python 代码约 72%。下图按职责组织核心文件，箭头从使用方指向其依赖的模块，不表示执行顺序。
 
 ```mermaid
-graph LR
-    subgraph 入口层
-      DMP[model_parallel.py<br/>DistributedModelParallel]
-      TP[train_pipeline/]
+graph TD
+    subgraph entry["入口层"]
+        TP["train_pipeline/"]
+        DMP["model_parallel.py<br/>DistributedModelParallel"]
     end
-    subgraph 契约层
-      TY[types.py<br/>ShardedModule/ModuleSharder/ShardingEnv]
-      ET[embedding_types.py]
+    subgraph planning["规划与分片器选择"]
+        PL["planner/"]
+        SP["sharding_plan.py<br/>get_default_sharders"]
     end
-    subgraph 规划层
-      PL[planner/]
+    subgraph modules["分片模块实现"]
+        EB["embeddingbag.py"]
+        EMB["embedding.py"]
+        QE["quant_embedding.py<br/>quant_embeddingbag.py"]
     end
-    subgraph 分片与通信层
-      ES[embedding_sharding.py]
-      SH[sharding/ 各类策略]
-      DD[dist_data.py]
-      CO[comm_ops.py]
+    subgraph contracts["契约层"]
+        TY["types.py<br/>ShardedModule / ModuleSharder<br/>ShardingEnv"]
+        ET["embedding_types.py"]
     end
-    subgraph 计算层
-      EK[embedding_kernel.py]
-      BEK[batched_embedding_kernel.py]
-      EL[embedding_lookup.py]
-      QEK[quant_embedding_kernel.py]
+    subgraph sharding["分片与通信层"]
+        SH["sharding/ 各类策略"]
+        ES["embedding_sharding.py"]
+        DD["dist_data.py"]
+        CO["comm_ops.py"]
     end
-    subgraph 模块实现
-      EB[embeddingbag.py]
-      EMB[embedding.py]
-      QE[quant_embedding(bag).py]
+    subgraph compute["计算层"]
+        EL["embedding_lookup.py"]
+        BEK["batched_embedding_kernel.py"]
+        EK["embedding_kernel.py"]
+        QEK["quant_embedding_kernel.py"]
     end
-    DMP --> TY
+
+    TP --> DMP
     DMP --> PL
-    DMP --> EB
-    DMP --> EMB
+    DMP --> SP
+    DMP --> TY
     PL --> TY
-    EB --> ES
+    SP --> EB
+    SP --> EMB
+    SP --> QE
+
     EB --> SH
+    EMB --> SH
+    QE --> SH
+    SH --> ES
+    ES --> ET
     SH --> DD
     DD --> CO
-    EB --> EL
+
+    SH --> EL
     EL --> BEK
     BEK --> EK
-    TP --> DMP
+    EL --> QEK
 ```
 
 ### 3.3 关键文件速查（按"要理解 X 就读 Y"组织）
